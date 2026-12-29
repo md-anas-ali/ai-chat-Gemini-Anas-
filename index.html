@@ -179,9 +179,12 @@ async function call(path, body) {
   return data;
 }
 function login() {
+  $('side').classList.remove('on');
   if (CLIENT_ID.startsWith('এখানে')) return add('আগে ফাইলে Client ID ও Project ID বসান।');
   if (!window.google) return add('Google লোড হয়নি। একটু পরে আবার চাপুন।');
+  add('লগইন জানালা খোলা হচ্ছে…');
   google.accounts.oauth2.initTokenClient({
+    error_callback: e => add(e.type === 'popup_failed_to_open' ? 'পপ-আপ আটকে গেছে। Chrome-এ এই সাইটের জন্য Pop-ups চালু করুন।' : 'লগইন শেষ হয়নি: ' + e.type),
     client_id: CLIENT_ID,
     scope: 'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/generative-language.retriever',
     callback: r => { if (r.error) return add('লগইন হয়নি: ' + r.error); token = r.access_token; loadModels(); }
