@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3Ccircle cx='.5' cy='.5' r='.5' fill='%231f4fd8'/%3E%3C/svg%3E">
+<title>আমার AI চ্যাট</title>
+<style>
+:root{color-scheme:light;--bg:#eef2f7;--card:#fff;--ink:#14213d;--me:#1f4fd8;--line:#cfd8e6}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1626;--card:#19233a;--ink:#e8edf7;--me:#3563e0;--line:#2e3b59}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Hind Siliguri","Noto Sans Bengali",sans-serif;display:flex}
+header,footer{padding:12px}
+h1{font-size:1.2rem;margin:0 0 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+input,select,textarea{flex:1}
+button{cursor:pointer}
+button.main{background:var(--me);border-color:var(--me);color:#fff}
+button:disabled{opacity:.5}
+#model{width:100%;margin-top:8px}
+#chat{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.msg{background:var(--card);padding:10px 14px;border-radius:12px;max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:var(--me);color:#fff}
+#side{width:240px;flex:none;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+#side.off{display:none}
+#list{flex:1;display:flex;flex-direction:column;gap:4px}
+#list button{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+details input,details button{width:100%;margin-top:6px}
+#wrap{flex:1;min-width:0;display:flex;flex-direction:column}
+header{display:flex;gap:10px;align-items:center}
+footer{margin:0 auto 12px;width:calc(100% - 24px);max-width:720px;background:var(--card);border:1px solid var(--line);border-radius:24px}
+footer textarea{width:100%;border:0;resize:none}
+.row{align-items:center}
+.btn{cursor:pointer;padding:6px 8px}
+#model{flex:1;width:auto;margin:0}
+#send{margin-left:auto}
+#chat{width:100%;max-width:760px;margin:auto}
+#chat:empty::before{content:"আজ কী নিয়ে কাজ করব?";margin:auto;font-size:1.5rem;text-align:center}
+@media (max-width:700px){#side{display:none;position:fixed;inset:0 25% 0 0;background:var(--bg);z-index:1}#side.on{display:flex}#close{display:block}}
+#close{display:none}
+@media (max-width:700px){#close{display:block}}
+.item{display:flex;gap:4px}.item button:first-child{flex:1;min-width:0}
+.msg{flex:none;white-space:normal}.me,.body{white-space:pre-wrap}
+.body pre{overflow-x:auto;background:var(--bg);padding:8px;border-radius:8px;white-space:pre}
+.tools{display:flex;gap:6px;margin-top:6px}.tools button{font-size:.85rem;padding:2px 8px}
+#opts summary{cursor:pointer;list-style:none;font-size:1.5rem;padding:4px 10px}
+#panel{position:absolute;bottom:72px;left:12px;right:12px;max-width:320px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;z-index:1}
+#panel #model,#panel select{flex:none;width:100%}
+footer{position:relative}
+#panel input{width:auto;flex:none;margin:0}
+</style>
+</head>
+<body>
+<aside id="side">
+  <button id="close">✕ বন্ধ</button>
+  <button id="new" class="main">+ নতুন চ্যাট</button>
+  <div id="list"></div>
+  <details open><summary>অ্যাকাউন্ট</summary>
+    <button id="login">Sign in with Google</button>
+    <button id="logout">বের হোন</button>
+  </details>
+</aside>
+<div id="wrap">
+  <header><button id="menu" aria-label="তালিকা">☰</button><b>আমার AI চ্যাট</b></header>
+  <main id="chat"></main>
+  <footer>
+    <div id="fname"></div>
+    <textarea id="text" rows="1" placeholder="কিছু জিজ্ঞেস করুন"></textarea>
+    <div class="row">
+      <details id="opts"><summary aria-label="সেটিং">⚙️</summary><div id="panel">
+      <label class="btn">+ ফাইল<input id="file" type="file" accept="image/*,.pdf,.txt" hidden></label>
+      <label class="btn"><input id="web" type="checkbox"> সার্চ</label>
+      <select id="mode" aria-label="মোড"><option value="chat">Chat</option><option value="code">Code</option><option value="term">Terminal</option><option value="all">All</option></select>
+      <select id="model" aria-label="মডেল"><option value="">মডেল: আগে লগইন করুন</option></select>
+      <button id="mic" aria-label="কথা বলুন">🎤</button>
+      </div></details>
+      <button id="send" class="main" disabled aria-label="পাঠান">➤</button>
+    </div>
+  </footer>
+</div>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+const $ = id => document.getElementById(id);
+const API = 'https://generativelanguage.googleapis.com/v1beta/';
+// নিচের দুই লাইনে নিজের ID বসান
+const CLIENT_ID = 'এখানে-Client-ID';
+const PROJECT_ID = 'এখানে-Project-ID';
+let token = '', history = [], chats = [], cur = null, file = null;
+try { chats = JSON.parse(localStorage.getItem('chats')) || []; } catch (e) {}
+
+const MODES = {
+  chat: 'Chat naturally. Reply in the language the user writes in.',
+  code: 'You are a coding assistant. Give complete, working code in code blocks with a short explanation. Reply in the language the user writes in.',
+  term: 'Act as a terminal helper. Give the exact shell commands in code blocks and explain risks before destructive ones. You cannot run shell commands, so never invent their output. You may run Python with the code execution tool. Reply in the language the user writes in.',
+  all: 'Help with anything, using search and Python code execution when useful. Reply in the language the user writes in.'
+};
+function config() {
+  const m = $('mode').value, tools = [];
+  if ($('web').checked || m === 'all') tools.push({google_search: {}});
+  if (m === 'term' || m === 'all') tools.push({code_execution: {}});
+  const video = ' Only when the user asks you to make a video, add a fenced block that starts with ```video and holds up to 10 short scene lines, one per line, in the user\'s language. The app turns that block into a silent text video.';
+  return {systemInstruction: {parts: [{text: MODES[m] + video}]}, ...(tools.length && {tools})};
+}
+function partText(p) {
+  if (p.thought) return '';
+  if (p.executableCode) return '\n```\n' + p.executableCode.code + '\n```\n';
+  if (p.codeExecutionResult) return '\nফলাফল:\n```\n' + (p.codeExecutionResult.output || '') + '\n```\n';
+  return p.text || '';
+}
+function md(t) {
+  const e = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return e.split('```').map((p, i) => i % 2 ? '<pre><code>' + p.replace(/^[\w+-]*\n/, '') + '</code></pre>'
+    : p.replace(/^#{1,6} (.*)$/gm, '<b>$1</b>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/^\s*[*-] /gm, '• ')).join('');
+}
+function answerBox(el, text) {
+  const body = document.createElement('div'), tools = document.createElement('div');
+  body.className = 'body'; body.innerHTML = md(text); tools.className = 'tools';
+  const btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => fn(b); tools.appendChild(b); };
+  btn('কপি', b => navigator.clipboard.writeText(text).then(() => { b.textContent = 'কপি হয়েছে'; }, () => { b.textContent = 'কপি হয়নি'; }));
+  btn('শুনুন', () => {
+    if (!window.speechSynthesis) return add('এই ব্রাউজারে শোনা যায় না।');
+    if (speechSynthesis.speaking) return speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/[*#`]/g, ''));
+    u.lang = 'bn-BD';
+    speechSynthesis.speak(u);
+  });
+  el.replaceChildren(body, tools);
+}
+function save() { try { localStorage.setItem('chats', JSON.stringify(chats)); } catch (e) {} }
+function show(c) {
+  cur = c; history = c ? c.history : [];
+  $('chat').replaceChildren();
+  history.forEach(h => {
+    const t = h.parts.map(partText).join('');
+    const el = add(t, h.role === 'user');
+    if (h.role !== 'user') answerBox(el, t);
+  });
+}
+function drawList() {
+  $('list').replaceChildren(...chats.map(c => {
+    const row = document.createElement('div'), open = document.createElement('button'), del = document.createElement('button');
+    row.className = 'item';
+    open.textContent = c.title;
+    open.onclick = () => { if (!busy) { show(c); $('side').classList.remove('on'); } };
+    del.textContent = '🗑';
+    del.setAttribute('aria-label', 'চ্যাট মুছুন');
+    del.onclick = () => {
+      if (busy) return;
+      if (del.textContent !== 'মুছব?') { del.textContent = 'মুছব?'; return; }
+      chats.splice(chats.indexOf(c), 1);
+      if (cur === c) show(null);
+      save(); drawList();
+    };
+    row.append(open, del);
+    return row;
+  }));
+}
+let busy = false;
+
+function add(text, me) {
+  const d = document.createElement('div');
+  d.className = 'msg' + (me ? ' me' : '');
+  d.textContent = text;
+  $('chat').appendChild(d);
+  $('chat').scrollTop = $('chat').scrollHeight;
+  return d;
+}
+async function call(path, body) {
+  const r = await fetch(API + path, {
+    method: body ? 'POST' : 'GET',
+    headers: {Authorization: 'Bearer ' + token, 'x-goog-user-project': PROJECT_ID, 'Content-Type': 'application/json'},
+    body: body && JSON.stringify(body)
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error?.message || r.status);
+  return data;
+}
+function login() {
+  if (CLIENT_ID.startsWith('এখানে')) return add('আগে ফাইলে Client ID ও Project ID বসান।');
+  if (!window.google) return add('Google লোড হয়নি। একটু পরে আবার চাপুন।');
+  google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: 'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/generative-language.retriever',
+    callback: r => { if (r.error) return add('লগইন হয়নি: ' + r.error); token = r.access_token; loadModels(); }
+  }).requestAccessToken();
+}
+async function loadModels() {
+  try {
+    const {models = []} = await call('models?pageSize=1000');
+    const list = models.map(m => ({id: m.name, ok: m.supportedGenerationMethods?.includes('generateContent')}))
+      .filter(m => m.ok && m.id.includes('gemini') && !/tts|image|embedding|live|audio|robotics|computer/.test(m.id));
+    if (!list.length) throw new Error('কোনো মডেল পাওয়া যায়নি');
+    $('model').replaceChildren(...list.map(m => new Option(m.id.replace('models/', ''), m.id)));
+    const best = list.find(m => m.id === 'models/gemini-flash-latest') || list.find(m => m.id.includes('flash') && !m.id.includes('preview'));
+    if (best) $('model').value = best.id;
+    $('model').hidden = false;
+    $('send').disabled = false;
+    add('ঢোকা হয়েছে। এখন প্রশ্ন করুন।');
+  } catch (e) {
+    add('ঢোকা যায়নি। সেটআপ ঠিক আছে কি না দেখুন। (' + e.message + ')');
+  }
+}
+async function send() {
+  const t = $('text').value.trim();
+  if (!t || $('send').disabled) return;
+  $('text').value = '';
+  $('send').disabled = true;
+  busy = true;
+  add(t, true);
+  const wait = add('লিখছে…');
+  const turn = {role: 'user', parts: file ? [{text: t}, {inlineData: file}] : [{text: t}]};
+  try {
+    const r = await fetch(API + $('model').value + ':streamGenerateContent?alt=sse', {
+      method: 'POST',
+      headers: {Authorization: 'Bearer ' + token, 'x-goog-user-project': PROJECT_ID, 'Content-Type': 'application/json'},
+      body: JSON.stringify({contents: [...history, turn], ...config()})
+    });
+    if (!r.ok) throw new Error((await r.json()).error?.message || r.status);
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = '', answer = '';
+    const parts = [];
+    for (;;) {
+      const {done, value} = await reader.read();
+      buf += done ? '\n' : dec.decode(value, {stream: true});
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const chunk = JSON.parse(line.slice(5));
+        if (chunk.error) throw new Error(chunk.error.message);
+        for (const p of chunk.candidates?.[0]?.content?.parts || []) {
+          parts.push(p);
+          answer += partText(p);
+        }
+      }
+      if (answer) { wait.innerHTML = '<div class="body">' + md(answer) + '</div>'; $('chat').scrollTop = $('chat').scrollHeight; }
+      if (done) break;
+    }
+    if (!answer) throw new Error('খালি উত্তর এসেছে');
+    answerBox(wait, answer);
+    const script = answer.match(/```video\s*\n([\s\S]*?)```/);
+    if (script) makeVideo(script[1].split('\n').map(x => x.trim()).filter(Boolean).slice(0, 10));
+    const content = {role: 'model', parts};
+    history.push({role: 'user', parts: [{text: t}]}, content);
+    if (!cur) { cur = {title: t.slice(0, 40), history}; chats.unshift(cur); chats.length = Math.min(chats.length, 30); drawList(); }
+    save();
+    file = null; $('file').value = ''; $('fname').textContent = '';
+  } catch (e) {
+    wait.textContent = 'উত্তর আসেনি: ' + e.message;
+    $('text').value = t;
+  }
+  busy = false;
+  $('send').disabled = !token;
+}
+$('login').onclick = login;
+$('send').onclick = send;
+document.addEventListener('click', e => { if (!$('opts').contains(e.target)) $('opts').open = false; });
+let recording = false;
+function makeVideo(scenes) {
+  if (!scenes.length || recording) return;
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = 720; c.height = 1280;
+  if (!c.captureStream || !window.MediaRecorder) return add('এই ব্রাউজারে ভিডিও বানানো যায় না।');
+  recording = true;
+  const box = add('ভিডিও হচ্ছে… এই পেজ খোলা রাখুন।');
+  const type = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm';
+  const rec = new MediaRecorder(c.captureStream(30), {mimeType: type}), chunks = [];
+  const SEC = 3000, colors = ['#14213d', '#1f4fd8', '#0f5132', '#5a189a'];
+  let start;
+  function draw(now) {
+    start ??= now;
+    const i = Math.floor((now - start) / SEC);
+    if (i >= scenes.length) return rec.stop();
+    const t = ((now - start) % SEC) / SEC;
+    x.globalAlpha = 1; x.fillStyle = colors[i % colors.length]; x.fillRect(0, 0, 720, 1280);
+    x.font = 'bold 56px sans-serif'; x.textAlign = 'center'; x.fillStyle = '#fff';
+    const lines = [''];
+    for (const w of scenes[i].split(/\s+/)) {
+      const n = (lines.at(-1) + ' ' + w).trim();
+      if (x.measureText(n).width > 620 && lines.at(-1)) lines.push(w); else lines[lines.length - 1] = n;
+    }
+    x.globalAlpha = Math.min(1, t * 5);
+    lines.forEach((l, k) => x.fillText(l, 360, 640 - (lines.length - 1) * 42 + k * 84 + (1 - Math.min(1, t * 5)) * 40, 660));
+    requestAnimationFrame(draw);
+  }
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.onstop = () => {
+    recording = false;
+    const url = URL.createObjectURL(new Blob(chunks, {type}));
+    const v = document.createElement('video'), a = document.createElement('a');
+    v.src = url; v.controls = true; v.style.width = '220px'; v.style.display = 'block';
+    a.href = url; a.download = 'video.' + type.split('/')[1]; a.textContent = 'ডাউনলোড';
+    box.replaceChildren(v, a);
+  };
+  rec.start();
+  requestAnimationFrame(draw);
+};
+$('new').onclick = () => { if (!busy) { show(null); $('side').classList.remove('on'); } };
+$('close').onclick = () => $('side').classList.remove('on');
+$('menu').onclick = () => $('side').classList.toggle(matchMedia('(max-width:700px)').matches ? 'on' : 'off');
+$('file').onchange = () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  if (f.size > 10e6) return add('১০ MB-র কম ফাইল দিন।');
+  const r = new FileReader();
+  r.onload = () => { file = {mimeType: f.type || 'text/plain', data: r.result.split(',')[1]}; $('fname').textContent = f.name; };
+  r.readAsDataURL(f);
+};
+$('mic').onclick = () => {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!R) return add('এই ব্রাউজারে মাইক চলে না।');
+  const r = new R();
+  r.lang = 'bn-BD';
+  r.onresult = e => { $('text').value += e.results[0][0].transcript; };
+  r.onerror = () => add('মাইক চালু হয়নি। অনুমতি দিন।');
+  r.start();
+};
+$('logout').onclick = () => { if (token && window.google) google.accounts.oauth2.revoke(token, () => location.reload()); else location.reload(); };
+$('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
+drawList();
+</script>
+</body>
+</html>
